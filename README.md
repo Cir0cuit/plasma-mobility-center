@@ -5,6 +5,12 @@ laptop controls you reach for on the move — brightness, volume, battery and
 power profile, Wi-Fi and Bluetooth, keyboard backlight, display and
 presentation mode — as quick-settings cards in one place.
 
+Project page: https://cir0cuit.dev/mobility-center
+
+Also on the [KDE Store](https://store.kde.org/p/2378042). The store and
+*Get New Widgets* install only the applet half; the backend is built once
+with `./install.sh`, see [Build and install](#build-and-install).
+
 ![the widget with the details of four tiles shown in their cards](doc/details-in-cards.png)
 
 ## Features
