@@ -6,6 +6,7 @@
 
 #include <KConfigGroup>
 #include <KSharedConfig>
+#include <kconfig_version.h>
 
 #include <QDBusConnection>
 #include <QDBusError>
@@ -396,7 +397,12 @@ void NightLight::enableNightLight()
     KSharedConfig::Ptr config = KSharedConfig::openConfig(kConfigFile, KConfig::NoGlobals);
     KConfigGroup group(config, kConfigGroup);
     group.writeEntry(kConfigKey, true, KConfig::Notify | KConfig::Persistent);
-    if (!config->sync()) {
+#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
+    const bool written = config->syncNow();
+#else
+    const bool written = config->sync();
+#endif
+    if (!written) {
         setErrorText(tr("Could not write the Night Light setting."));
         return;
     }

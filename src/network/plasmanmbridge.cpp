@@ -8,6 +8,7 @@
 #include "plasmanmbridge.h"
 
 #include <KConfigGroup>
+#include <kconfig_version.h>
 
 using namespace Qt::StringLiterals;
 
@@ -67,7 +68,12 @@ void PlasmaNmBridge::setAirplaneFlag(bool on)
         return;
     }
     group.writeEntry(kAirplaneKey, on, KConfig::Notify);
-    if (!m_config->sync()) {
+#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
+    const bool written = m_config->syncNow();
+#else
+    const bool written = m_config->sync();
+#endif
+    if (!written) {
         setErrorText(u"Could not write the plasma-nm configuration"_s);
     } else {
         setErrorText({});

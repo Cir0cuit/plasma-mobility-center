@@ -14,6 +14,7 @@
 
 #include <KConfig>
 #include <KConfigGroup>
+#include <kconfig_version.h>
 
 #include "dbusasync.h"
 #include "mockbus.h"
@@ -509,7 +510,11 @@ private Q_SLOTS:
             KConfigGroup group = file.group(u"General"_s);
             group.writeEntry("SystemConnectionsByDefault", false, KConfig::Notify);
             group.writeEntry("AirplaneModeEnabled", false, KConfig::Notify);
+#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
+            file.syncNow();
+#else
             file.sync();
+#endif
         }
         QTRY_COMPARE(bridge.systemConnectionsByDefault(), false);
         QTRY_COMPARE(bridge.airplaneFlag(), false);
