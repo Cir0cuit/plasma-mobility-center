@@ -243,6 +243,9 @@ public:
         m_process.setProgram(QStringLiteral("python3"));
         m_process.setArguments(argv);
         m_process.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+        // dbusmock logs every call to stdout. Nobody reads it here, and a full
+        // pipe would block the mock while the test waits for its reply.
+        m_process.setStandardOutputFile(QProcess::nullDevice());
         m_process.start();
         if (!m_process.waitForStarted(5000)) {
             m_error = QStringLiteral("python3 -m dbusmock did not start: %1").arg(m_process.errorString());
