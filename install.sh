@@ -14,6 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APPLET_ID="io.github.cir0cuit.mobilitycenter"
+MODULE_PATH="io/github/cir0cuit/mobilitycenter"
 POLKIT_RULE_SRC="data/polkit/50-io.github.cir0cuit.mobilitycenter-chargelimit.rules"
 POLKIT_RULE_DST="/etc/polkit-1/rules.d/50-io.github.cir0cuit.mobilitycenter-chargelimit.rules"
 
@@ -70,7 +71,9 @@ fi
 # Configure on every run and build from clean. After a Plasma upgrade an
 # existing build directory still describes the old libraries; CMake notices
 # that by itself only when the new files are newer than the last build, and
-# objects compiled against the old headers must not be reused.
+# objects compiled against the old headers must not be reused. build/qml goes
+# first: it would keep a module that this run no longer builds.
+rm -rf build/qml
 if [ ! -f build/CMakeCache.txt ]; then
     cmake -B build -S . -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF
 else
@@ -81,7 +84,7 @@ cmake --build build --clean-first -j"$(nproc)"
 # Optional modules are skipped by CMake when their library is missing; say
 # which tiles that costs, so a missing -devel package is not a mystery.
 for module in audio network display; do
-    if [ ! -d "build/qml/io/github/cir0cuit/mobilitycenter/$module" ]; then
+    if [ ! -d "build/qml/$MODULE_PATH/$module" ]; then
         echo "note: the .$module module was not built (its development package is missing);"
         echo "      the matching tiles will stay hidden. See README.md, Dependencies."
     fi
@@ -89,6 +92,17 @@ done
 
 echo "Installing the QML modules (needs root: they must land on Qt's import path)..."
 as_root cmake --install build
+
+# A module that was skipped above may still be installed from an earlier
+# build. Remove it: an old module can crash plasmashell after an upgrade.
+core_path=$(grep -m1 "/${MODULE_PATH}/core/" build/install_manifest.txt)
+qmldir=${core_path%%"/${MODULE_PATH}/core/"*}
+for module in audio network display; do
+    if [ ! -d "build/qml/$MODULE_PATH/$module" ] && [ -d "$qmldir/$MODULE_PATH/$module" ]; then
+        echo "Removing the outdated .$module module..."
+        as_root rm -rf "$qmldir/$MODULE_PATH/$module"
+    fi
+done
 
 echo "Installing the applet for $USER..."
 if kpackagetool6 --type Plasma/Applet --list 2>/dev/null | grep -q "^${APPLET_ID//./\\.}\$"; then
