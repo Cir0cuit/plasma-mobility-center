@@ -67,8 +67,9 @@ class DisplayConfig : public QObject
     Q_PROPERTY(ProjectionMode projectionMode READ projectionMode NOTIFY projectionModeChanged)
     /// Mirror is emulated (same position, largest common size, best rate,
     /// copied scale) because native replication is unavailable (libkscreen <
-    /// 6.3.90 at build time, or no PerOutputScaling at run time, e.g. Plasma
-    /// 6.3 / X11).
+    /// 6.3.90 at build time, or, up to libkscreen 6.7, no PerOutputScaling at
+    /// run time, e.g. Plasma 6.3 / X11). With libkscreen 6.8 or newer it is
+    /// true only while no configuration has been read.
     Q_PROPERTY(bool mirrorEmulated READ mirrorEmulated NOTIFY outputsChanged)
     /// Human readable names (EDID vendor/model, else connector) of the
     /// internal and the external output; "" when !projectionAvailable.

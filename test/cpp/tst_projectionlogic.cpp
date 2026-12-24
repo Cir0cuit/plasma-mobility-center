@@ -26,6 +26,11 @@ KScreen::OutputPtr makeOutput(int id, const QString &name, KScreen::Output::Type
     output->setName(name);
     output->setType(type);
     output->setConnected(connected);
+#ifdef MC_KSCREEN_WAYLAND_ONLY
+    // What KWin gives every real output; libkscreen 6.8 ignores setEnabled()
+    // without it.
+    output->setCapabilities(KScreen::Output::Capability::Disable);
+#endif
     output->setEnabled(connected);
     return output;
 }
@@ -52,11 +57,8 @@ struct Rig {
     KScreen::OutputPtr hdmi;
 };
 
-Rig makeRig(KScreen::Config::Features features = KScreen::Config::Feature::Writable | KScreen::Config::Feature::PerOutputScaling)
+void fillRig(Rig &rig)
 {
-    Rig rig;
-    rig.config.reset(new KScreen::Config);
-    rig.config->setSupportedFeatures(features);
     rig.config->setScreen(KScreen::ScreenPtr(new KScreen::Screen)); // clone() needs one
     // The HDMI output gets the lower id, so "internal = Panel" is tested
     // against "first candidate".
@@ -75,8 +77,54 @@ Rig makeRig(KScreen::Config::Features features = KScreen::Config::Feature::Writa
     rig.config->setOutputs({{1, rig.hdmi}, {2, rig.panel}});
     // Extended to the right of the panel's logical width.
     rig.hdmi->setPos(QPoint(rig.config->logicalSizeForOutputInt(*rig.panel).width(), 0));
+}
+
+// Up to libkscreen 6.7 a config says what its backend can do: KWayland scales
+// every output on its own, which is also what tells that it replicates
+// natively; XRandR does not scale per output, although it claims
+// OutputReplication. libkscreen 6.8 kept only KWayland and removed
+// Config::Feature, so there every config behaves like the Wayland one.
+#ifdef MC_KSCREEN_WAYLAND_ONLY
+Rig makeRig()
+{
+    Rig rig;
+    rig.config.reset(new KScreen::Config);
+    fillRig(rig);
     return rig;
 }
+#else
+using Feature = KScreen::Config::Feature;
+const KScreen::Config::Features kWaylandFeatures = Feature::Writable | Feature::PerOutputScaling;
+const KScreen::Config::Features kX11Features = Feature::Writable | Feature::PrimaryDisplay | Feature::OutputReplication;
+
+Rig makeRig(KScreen::Config::Features features = kWaylandFeatures)
+{
+    Rig rig;
+    rig.config.reset(new KScreen::Config);
+    rig.config->setSupportedFeatures(features);
+    fillRig(rig);
+    return rig;
+}
+#endif
+
+/// The rig for the emulated mirror: an X11 one where libkscreen still has
+/// that kind. Extend puts its HDMI output at kEmulationRigExtendX, right of
+/// the panel's 2880 px: 1440 logical px at scale 2, or all 2880 without
+/// per-output scaling.
+Rig makeEmulationRig()
+{
+#ifdef MC_KSCREEN_WAYLAND_ONLY
+    return makeRig();
+#else
+    return makeRig(kX11Features);
+#endif
+}
+
+#ifdef MC_KSCREEN_WAYLAND_ONLY
+const int kEmulationRigExtendX = 1440;
+#else
+const int kEmulationRigExtendX = 2880;
+#endif
 }
 
 class TestProjectionLogic : public QObject
@@ -137,8 +185,11 @@ private Q_SLOTS:
     void supportsNativeReplication()
     {
         QVERIFY(!ProjectionLogic::supportsNativeReplication(KScreen::ConfigPtr()));
+#ifndef MC_KSCREEN_WAYLAND_ONLY
         // OutputReplication alone is NOT the capability test.
-        QVERIFY(!ProjectionLogic::supportsNativeReplication(makeRig(KScreen::Config::Feature::Writable | KScreen::Config::Feature::OutputReplication).config));
+        QVERIFY(!ProjectionLogic::supportsNativeReplication(makeRig(Feature::Writable | Feature::OutputReplication).config));
+        QVERIFY(!ProjectionLogic::supportsNativeReplication(makeRig(kX11Features).config));
+#endif
 #ifdef MC_KSCREEN_REPLICATION
         QVERIFY(ProjectionLogic::supportsNativeReplication(makeRig().config));
 #else
@@ -159,10 +210,12 @@ private Q_SLOTS:
         QCOMPARE(rig.hdmi->pos(), QPoint(1440, 0));
         QCOMPARE(ProjectionLogic::detect(rig.config), ProjectionLogic::Extend);
 
+#ifndef MC_KSCREEN_WAYLAND_ONLY
         // Without per-output scaling the logical width is the mode width.
-        Rig x11 = makeRig(KScreen::Config::Feature::Writable | KScreen::Config::Feature::PrimaryDisplay);
+        Rig x11 = makeRig(kX11Features);
         QVERIFY(ProjectionLogic::apply(x11.config, ProjectionLogic::Extend, false));
         QCOMPARE(x11.hdmi->pos(), QPoint(2880, 0));
+#endif
     }
 
     void applyExtendEnablesWithoutCurrentMode()
@@ -219,7 +272,7 @@ private Q_SLOTS:
 
     void applyMirrorEmulated()
     {
-        Rig rig = makeRig(KScreen::Config::Feature::Writable | KScreen::Config::Feature::PrimaryDisplay);
+        Rig rig = makeEmulationRig();
         rig.hdmi->setScale(1.0);
         QVERIFY(ProjectionLogic::apply(rig.config, ProjectionLogic::Mirror, false));
         QVERIFY(rig.panel->isEnabled());
@@ -239,7 +292,7 @@ private Q_SLOTS:
         QVERIFY(ProjectionLogic::apply(rig.config, ProjectionLogic::Extend, false));
         QCOMPARE(rig.panel->currentModeId(), u"p1"_s);
         QCOMPARE(rig.hdmi->currentModeId(), u"h1"_s);
-        QCOMPARE(rig.hdmi->pos(), QPoint(2880, 0));
+        QCOMPARE(rig.hdmi->pos(), QPoint(kEmulationRigExtendX, 0));
         QCOMPARE(ProjectionLogic::detect(rig.config), ProjectionLogic::Extend);
 
         QVERIFY(ProjectionLogic::apply(rig.config, ProjectionLogic::Mirror, false));
@@ -261,7 +314,7 @@ private Q_SLOTS:
 
     void applyMirrorNoCommonSize()
     {
-        Rig rig = makeRig(KScreen::Config::Feature::Writable);
+        Rig rig = makeEmulationRig();
         // Drop every common size: the HDMI only offers 2560x1440.
         KScreen::ModeList modes;
         modes.insert(u"h1"_s, rig.hdmi->mode(u"h1"_s));
@@ -281,6 +334,45 @@ private Q_SLOTS:
         rig.hdmi->setConnected(false);
         QVERIFY(!ProjectionLogic::apply(rig.config, ProjectionLogic::Extend, true));
         QVERIFY(!ProjectionLogic::apply(KScreen::ConfigPtr(), ProjectionLogic::Extend, true));
+    }
+
+    void applySingleNeedsDisable()
+    {
+#ifndef MC_KSCREEN_WAYLAND_ONLY
+        QSKIP("built against libkscreen < 6.8: every output can be disabled");
+#else
+        // An output that cannot be disabled (such as one of a nested KWin
+        // session) rules out the mode that would switch it off, and only
+        // that one.
+        Rig rig = makeRig();
+        rig.hdmi->setCapabilities({});
+        QVERIFY(!ProjectionLogic::apply(rig.config, ProjectionLogic::InternalOnly, true));
+        QVERIFY(rig.hdmi->isEnabled());
+        QCOMPARE(rig.hdmi->pos(), QPoint(1440, 0));
+        QCOMPARE(ProjectionLogic::detect(rig.config), ProjectionLogic::Extend);
+        QVERIFY(ProjectionLogic::apply(rig.config, ProjectionLogic::Mirror, true));
+        QVERIFY(ProjectionLogic::apply(rig.config, ProjectionLogic::Extend, true));
+        QVERIFY(ProjectionLogic::apply(rig.config, ProjectionLogic::ExternalOnly, true));
+        QCOMPARE(ProjectionLogic::detect(rig.config), ProjectionLogic::ExternalOnly);
+
+        // The same for the internal output.
+        Rig other = makeRig();
+        other.panel->setCapabilities({});
+        QVERIFY(!ProjectionLogic::apply(other.config, ProjectionLogic::ExternalOnly, true));
+        QVERIFY(other.panel->isEnabled());
+        QCOMPARE(ProjectionLogic::detect(other.config), ProjectionLogic::Extend);
+        QVERIFY(ProjectionLogic::apply(other.config, ProjectionLogic::InternalOnly, true));
+        QCOMPARE(ProjectionLogic::detect(other.config), ProjectionLogic::InternalOnly);
+
+        // A refused mode does not undo an emulated mirror's modes either.
+        Rig mirrored = makeRig();
+        QVERIFY(ProjectionLogic::apply(mirrored.config, ProjectionLogic::Mirror, false));
+        mirrored.hdmi->setCapabilities({});
+        QVERIFY(!ProjectionLogic::apply(mirrored.config, ProjectionLogic::InternalOnly, false));
+        QCOMPARE(mirrored.panel->currentModeId(), u"p2"_s);
+        QCOMPARE(mirrored.hdmi->currentModeId(), u"h3"_s);
+        QCOMPARE(ProjectionLogic::detect(mirrored.config), ProjectionLogic::Mirror);
+#endif
     }
 
     void detect_data()

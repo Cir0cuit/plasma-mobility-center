@@ -30,14 +30,21 @@ class TestDisplayConfig : public QObject
     Q_OBJECT
 
     /// Points the Fake backend at @p file; the next GetConfigOperation
-    /// loads it.
-    static void useFakeData(const QString &file, KScreen::Config::Features features = {})
+    /// loads it. Up to libkscreen 6.7 the Fake backend claims no features, so
+    /// no per-output scaling (as on XRandR); @p waylandLike makes it claim
+    /// that, which is what makes native replication usable. From libkscreen
+    /// 6.8 every config is like that and the argument changes nothing.
+    static void useFakeData(const QString &file, bool waylandLike = false)
     {
         KScreen::BackendManager::instance()->shutdownBackend();
         QVariantMap args{{u"TEST_DATA"_s, MockBus::mockFile(file)}};
-        if (features) {
-            args.insert(u"SUPPORTED_FEATURES"_s, int(features));
+#ifdef MC_KSCREEN_WAYLAND_ONLY
+        Q_UNUSED(waylandLike)
+#else
+        if (waylandLike) {
+            args.insert(u"SUPPORTED_FEATURES"_s, int(KScreen::Config::Feature::Writable | KScreen::Config::Feature::PerOutputScaling));
         }
+#endif
         KScreen::BackendManager::instance()->setBackendArgs(args);
     }
 
@@ -62,7 +69,10 @@ private Q_SLOTS:
         QCOMPARE(qEnvironmentVariable("KSCREEN_BACKEND"), QStringLiteral("Fake"));
         QCOMPARE(qEnvironmentVariable("KSCREEN_BACKEND_INPROCESS"), QStringLiteral("1"));
         MC_REQUIRE_PRIVATE_SESSION_BUS();
+#ifndef MC_KSCREEN_WAYLAND_ONLY
+        // libkscreen 6.8 loads every backend in process and has no method().
         QCOMPARE(KScreen::BackendManager::instance()->method(), KScreen::BackendManager::InProcess);
+#endif
     }
 
     void singleNativeModeHidesToggle()
@@ -148,8 +158,12 @@ private Q_SLOTS:
             QVERIFY(dc.projectionAvailable()); // still two connected outputs
         }
         QVERIFY(modeSpy.count() >= modes.size());
+#ifdef MC_KSCREEN_WAYLAND_ONLY
+        QVERIFY(!dc.mirrorEmulated());
+#else
         // The Fake backend has no PerOutputScaling: mirroring is emulated.
         QVERIFY(dc.mirrorEmulated());
+#endif
     }
 
     void projectionNativeMirror()
@@ -157,7 +171,7 @@ private Q_SLOTS:
 #ifndef MC_KSCREEN_REPLICATION
         QSKIP("built against libkscreen < 6.3.90: no native replication");
 #else
-        useFakeData(u"display_projection.json"_s, KScreen::Config::Feature::Writable | KScreen::Config::Feature::PerOutputScaling);
+        useFakeData(u"display_projection.json"_s, true);
         DisplayConfig dc;
         QTRY_VERIFY(dc.available());
         QVERIFY(!dc.mirrorEmulated());

@@ -10,9 +10,8 @@
 //     "Virtual-" (screencasts publish those - a heuristic);
 //   * projection needs exactly 2 candidates; internal = the Output::Panel,
 //     else the first candidate;
-//   * Mirror: with nativeReplication (build MC_KSCREEN_REPLICATION AND
-//     runtime supportedFeatures() & Feature::PerOutputScaling - NOT
-//     Feature::OutputReplication) reset replicationSource(0) on both, then
+//   * Mirror: with nativeReplication (see supportsNativeReplication())
+//     reset replicationSource(0) on both, then
 //     external->setReplicationSource(internal->id()); otherwise emulate:
 //     both at the same position, the largest common size, the highest
 //     refresh rate at that size, and the internal scale copied;
@@ -59,13 +58,18 @@ public:
     /// The internal/external pair; invalid unless there are exactly 2 candidates.
     static Pair pickPair(const KScreen::ConfigPtr &config);
 
-    /// Native replication usable: compiled with MC_KSCREEN_REPLICATION and
-    /// config->supportedFeatures() has PerOutputScaling.
+    /// Native replication usable. Built against libkscreen >= 6.8
+    /// (MC_KSCREEN_WAYLAND_ONLY): for every config. Built against 6.4 - 6.7
+    /// (MC_KSCREEN_REPLICATION): when config->supportedFeatures() has
+    /// PerOutputScaling, which is the KWayland backend - NOT
+    /// Feature::OutputReplication. Built against older ones: never.
     static bool supportsNativeReplication(const KScreen::ConfigPtr &config);
 
     /// Applies @p mode to @p config IN PLACE (pass a clone). Returns false and
     /// leaves the config untouched when the mode cannot be applied (no valid
-    /// pair, Unknown, no common mode for an emulated mirror).
+    /// pair, Unknown, no common mode for an emulated mirror, or, with
+    /// libkscreen >= 6.8, a single-screen mode whose other output lacks
+    /// Output::Capability::Disable).
     static bool apply(const KScreen::ConfigPtr &config, Mode mode, bool nativeReplication);
 
     /// The mode @p config is in; Unknown without a valid pair.

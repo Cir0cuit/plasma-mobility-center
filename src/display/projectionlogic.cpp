@@ -110,6 +110,27 @@ bool isEmulatedMirror(const KScreen::ConfigPtr &config, const ProjectionLogic::P
     return ProjectionLogic::detect(config) == ProjectionLogic::Mirror;
 }
 
+/// The logical geometry of @p output, invalid when it has no modes. This is
+/// Config::outputGeometryForOutput(), which libkscreen 6.8 removed.
+QRect outputGeometry(const KScreen::ConfigPtr &config, const KScreen::OutputPtr &output)
+{
+    const QSize size = config->logicalSizeForOutputInt(*output);
+    return size.isValid() ? QRect(output->pos(), size) : QRect();
+}
+
+/// libkscreen 6.8 ignores setEnabled() on an output without
+/// Capability::Disable (the outputs of a nested KWin session lack it); older
+/// versions disable any output.
+bool canDisable(const KScreen::OutputPtr &output)
+{
+#ifdef MC_KSCREEN_WAYLAND_ONLY
+    return output->capabilities().testFlag(KScreen::Output::Capability::Disable);
+#else
+    Q_UNUSED(output)
+    return true;
+#endif
+}
+
 /// Puts the single enabled output first in priority (it becomes primary).
 void makePrimary(const KScreen::ConfigPtr &config, const KScreen::OutputPtr &output)
 {
@@ -155,7 +176,10 @@ ProjectionLogic::Pair ProjectionLogic::pickPair(const KScreen::ConfigPtr &config
 
 bool ProjectionLogic::supportsNativeReplication(const KScreen::ConfigPtr &config)
 {
-#ifdef MC_KSCREEN_REPLICATION
+#if defined(MC_KSCREEN_WAYLAND_ONLY)
+    // Only the KWayland backend is left, and it honours replicationSource.
+    return !config.isNull();
+#elif defined(MC_KSCREEN_REPLICATION)
     // Feature::OutputReplication is not a usable capability test;
     // PerOutputScaling identifies the KWayland backend, which honours
     // replicationSource.
@@ -178,6 +202,9 @@ bool ProjectionLogic::apply(const KScreen::ConfigPtr &config, Mode mode, bool na
     const KScreen::OutputPtr &internal = pair.internal;
     const KScreen::OutputPtr &external = pair.external;
 
+    if ((mode == InternalOnly && !canDisable(external)) || (mode == ExternalOnly && !canDisable(internal))) {
+        return false;
+    }
     if (mode != Mirror && mode != Unknown && isEmulatedMirror(config, pair)) {
         restorePreferredModes(pair);
     }
@@ -277,8 +304,8 @@ ProjectionLogic::Mode ProjectionLogic::detect(const KScreen::ConfigPtr &config)
         return Mirror;
     }
 #endif
-    const QRect a = config->outputGeometryForOutput(*pair.internal);
-    const QRect b = config->outputGeometryForOutput(*pair.external);
+    const QRect a = outputGeometry(config, pair.internal);
+    const QRect b = outputGeometry(config, pair.external);
     if (a.isValid() && b.isValid()) {
         return a.intersects(b) ? Mirror : Extend;
     }

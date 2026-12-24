@@ -102,7 +102,9 @@ void DisplayConfig::onGetConfigFinished(KScreen::ConfigOperation *op, quint64 ge
     m_fetching = false;
     if (op->hasError() || !op->config()) {
         // Expected without a usable backend (no Wayland/X11 connection, e.g.
-        // QT_QPA_PLATFORM=offscreen): the tile simply hides.
+        // QT_QPA_PLATFORM=offscreen): the tile simply hides. From libkscreen
+        // 6.8 that case is not an error but a configuration without outputs,
+        // which hides the tile as well.
         qCDebug(lcDisplay) << "could not read the display configuration:" << op->errorString();
         setConfig({});
         return;

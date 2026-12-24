@@ -205,11 +205,18 @@ endif()
 # ---------------------------------------------------------------------------
 if(MC_BUILD_DISPLAY)
     # Native output replication (real Wayland mirroring) needs libkscreen
-    # >= 6.3.90 at build time; ProjectionLogic still checks
-    # supportedFeatures() & PerOutputScaling at run time.
+    # >= 6.3.90 at build time; up to libkscreen 6.7 ProjectionLogic also
+    # checks supportedFeatures() & PerOutputScaling at run time.
     set(MC_KSCREEN_REPLICATION OFF)
     if(KF6Screen_VERSION VERSION_GREATER_EQUAL 6.3.90)
         set(MC_KSCREEN_REPLICATION ON)
+    endif()
+    # libkscreen 6.8 (6.7.90) only has the KWayland backend left and removed
+    # Config::Feature and Config::supportedFeatures() with the others: every
+    # config replicates natively and scales per output.
+    set(MC_KSCREEN_WAYLAND_ONLY OFF)
+    if(KF6Screen_VERSION VERSION_GREATER_EQUAL 6.7.90)
+        set(MC_KSCREEN_WAYLAND_ONLY ON)
     endif()
     # Output::automaticBrightness() (ambient light sensor) arrived in
     # libkscreen 6.6; older builds simply never offer the switch.
@@ -225,6 +232,7 @@ if(MC_BUILD_DISPLAY)
         DEFINES
             $<$<BOOL:${MC_KSCREEN_REPLICATION}>:MC_KSCREEN_REPLICATION>
             $<$<BOOL:${MC_KSCREEN_AUTOBRIGHTNESS}>:MC_KSCREEN_AUTOBRIGHTNESS>
+            $<$<BOOL:${MC_KSCREEN_WAYLAND_ONLY}>:MC_KSCREEN_WAYLAND_ONLY>
     )
 endif()
 

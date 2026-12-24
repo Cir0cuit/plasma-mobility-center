@@ -30,6 +30,11 @@ KScreen::OutputPtr makeOutput(int id, const QString &name, KScreen::Output::Type
     output->setName(name);
     output->setType(type);
     output->setConnected(connected);
+#ifdef MC_KSCREEN_WAYLAND_ONLY
+    // What KWin gives every real output; libkscreen 6.8 ignores setEnabled()
+    // without it.
+    output->setCapabilities(KScreen::Output::Capability::Disable);
+#endif
     output->setEnabled(enabled);
     KScreen::ModeList modes;
     for (const ModeSpec &spec : specs) {
