@@ -17,7 +17,7 @@
         "Id": "io.github.cir0cuit.mobilitycenter",
         "License": "GPL-2.0-or-later",
         "Name": "Mobility Center",
-        "Version": "1.0",
+        "Version": "1.0.1",
         "Website": "https://github.com/Cir0cuit/plasma-mobility-center"
     },
     "X-Plasma-API-Minimum-Version": "6.0"

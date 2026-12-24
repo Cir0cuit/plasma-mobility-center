@@ -41,6 +41,7 @@ Card {
 
         Loader {
             id: sectionLoader
+            active: tile.services ? tile.services.displayModuleUsable : false
             source: Qt.resolvedUrl("DisplaySection.qml")
             visible: tile.displayAvailable
         }

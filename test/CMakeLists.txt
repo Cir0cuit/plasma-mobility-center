@@ -112,7 +112,7 @@ else()
 endif()
 
 # QML: the pure JS libraries of the package (layout.js, tileRegistry.js,
-# tiles/airplane.js), the settings page (tst_configtiles), the card's
+# tiles/airplane.js, tiles/displaymodule.js), the settings page (tst_configtiles), the card's
 # inline-or-flyout decision (tst_card) and a compile
 # check of every package file (tst_compile), run offscreen with qmltestrunner.
 get_target_property(MC_QMAKE_FOR_TESTS Qt6::qmake IMPORTED_LOCATION)
@@ -121,7 +121,7 @@ execute_process(COMMAND ${MC_QMAKE_FOR_TESTS} -query QT_INSTALL_BINS
 find_program(MC_QMLTESTRUNNER NAMES qmltestrunner qmltestrunner6 qmltestrunner-qt6
     HINTS ${MC_QT_BINS})
 if(MC_QMLTESTRUNNER)
-    foreach(qmltest tst_layout tst_order tst_configtiles tst_airplane tst_card tst_compile)
+    foreach(qmltest tst_layout tst_order tst_configtiles tst_airplane tst_displaymodule tst_card tst_compile)
         add_test(NAME qml_${qmltest}
             COMMAND ${MC_QMLTESTRUNNER} -input ${CMAKE_CURRENT_SOURCE_DIR}/qml/${qmltest}.qml
                     -import ${CMAKE_BINARY_DIR}/qml)

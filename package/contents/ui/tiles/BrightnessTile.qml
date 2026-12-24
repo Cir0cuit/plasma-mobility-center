@@ -48,6 +48,7 @@ Card {
         // and Plasma 6.6+; absent otherwise.
         Loader {
             id: adaptiveLoader
+            active: tile.services ? tile.services.displayModuleUsable : false
             source: Qt.resolvedUrl("AdaptiveBrightnessChip.qml")
             visible: parent.adaptiveAvailable
         }
