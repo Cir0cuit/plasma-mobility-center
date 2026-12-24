@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Builds the modules and runs the tests against current Plasma libraries.
+# The weekly run is there to notice an incompatible Plasma release without
+# waiting for a commit: Fedora Rawhide carries the Plasma betas, Arch gets
+# the stable releases first.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'doc/**', 'LICENSE']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**', 'doc/**', 'LICENSE']
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Arch
+            image: docker.io/library/archlinux:latest
+            install: >-
+              pacman -Syu --needed --noconfirm
+              base-devel cmake extra-cmake-modules gettext
+              qt6-base qt6-declarative solid kauth kconfig
+              pulseaudio-qt libcanberra networkmanager-qt libkscreen
+              git dbus python-dbusmock python-gobject
+              libplasma kirigami ksvg kcmutils bluez-qt
+          - name: Fedora Rawhide
+            image: registry.fedoraproject.org/fedora:rawhide
+            install: >-
+              dnf install -y
+              cmake gcc-c++ extra-cmake-modules gettext
+              qt6-qtbase-devel qt6-qtdeclarative-devel
+              kf6-solid-devel kf6-kauth-devel kf6-kconfig-devel
+              pulseaudio-qt-qt6-devel libcanberra-devel
+              kf6-networkmanager-qt-devel libkscreen-devel
+              git binutils dbus-daemon python3-dbusmock python3-gobject
+              libplasma kf6-kirigami kf6-ksvg kf6-kcmutils kf6-bluez-qt
+    container: ${{ matrix.image }}
+    steps:
+      - name: Install the dependencies
+        run: ${{ matrix.install }}
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON
+      - name: All four modules are configured
+        run: |
+          for module in core audio network display; do
+            grep -q "mc_${module}/fast:" build/Makefile || { echo "::error::the .${module} module is not built"; exit 1; }
+          done
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+      - name: Test
+        run: ctest --test-dir build --output-on-failure -j2
+
+  # GitHub switches scheduled workflows off after 60 days without a commit;
+  # enabling the workflow again resets that.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/build.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
