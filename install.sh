@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Build (if needed) and install both halves of the widget: the four QML
+# Build and install both halves of the widget: the four QML
 # modules (system-wide, they must land on Qt's import path) and the applet
 # package (per user, with kpackagetool6). Optionally installs a polkit rule
 # for prompt-free charge-limit changes.
@@ -67,10 +67,16 @@ if [ "$polkit_choice" = "ask" ]; then
     polkit_choice="no"
 fi
 
-if [ ! -d build ]; then
+# Configure on every run and build from clean. After a Plasma upgrade an
+# existing build directory still describes the old libraries; CMake notices
+# that by itself only when the new files are newer than the last build, and
+# objects compiled against the old headers must not be reused.
+if [ ! -f build/CMakeCache.txt ]; then
     cmake -B build -S . -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF
+else
+    cmake -B build -S .
 fi
-cmake --build build -j"$(nproc)"
+cmake --build build --clean-first -j"$(nproc)"
 
 # Optional modules are skipped by CMake when their library is missing; say
 # which tiles that costs, so a missing -devel package is not a mystery.
