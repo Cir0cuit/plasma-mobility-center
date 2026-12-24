@@ -135,6 +135,12 @@ function(mc_add_qml_module suffix)
     target_compile_definitions(${target} PRIVATE ${common_defs})
     target_compile_options(${target} PRIVATE -Wall -Wextra)
     target_link_libraries(${target} PRIVATE Qt6::Core Qt6::Qml Qt6::DBus ${ARG_LIBS})
+    # Resolve every function when the module is loaded, not when it is first
+    # called. If an upgrade removes a function from a library without changing
+    # its SONAME (libkscreen 6.8 did), the import then fails as a normal QML
+    # error and only that module's controls are missing; with lazy binding the
+    # first call ends the whole plasmashell process.
+    target_link_options(${target} PRIVATE "LINKER:-z,now")
 
     install(DIRECTORY ${out_dir}/
         DESTINATION ${MC_QMLDIR}/${uri_path}

@@ -96,6 +96,21 @@ if(MC_BUILD_DISPLAY)
     mc_add_cpp_test(tst_displayconfig LIBS mc_display_test DBUS)
 endif()
 
+# Every module must be linked with immediate binding (see src/CMakeLists.txt).
+find_program(MC_READELF NAMES readelf llvm-readelf)
+if(MC_READELF)
+    foreach(module core audio network display)
+        if(TARGET mc_${module})
+            add_test(NAME bind_now_${module} COMMAND ${MC_READELF} -d $<TARGET_FILE:mc_${module}>)
+            set_tests_properties(bind_now_${module} PROPERTIES
+                ENVIRONMENT "LC_ALL=C"
+                PASS_REGULAR_EXPRESSION "BIND_NOW")
+        endif()
+    endforeach()
+else()
+    message(WARNING "readelf (binutils) not found - the immediate binding tests are not registered")
+endif()
+
 # QML: the pure JS libraries of the package (layout.js, tileRegistry.js,
 # tiles/airplane.js), the settings page (tst_configtiles), the card's
 # inline-or-flyout decision (tst_card) and a compile
