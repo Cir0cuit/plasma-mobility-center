@@ -114,6 +114,26 @@ Then add it from the desktop context menu: *Add Widgets… → Mobility Center*.
 To remove everything again, including the polkit rule below, run
 `./uninstall.sh` — take the widget off the desktop first.
 
+### After a Plasma upgrade
+
+The modules are compiled against Plasma's libraries, so rebuild them after
+every Plasma feature release (6.7 to 6.8, for example). In the directory you
+cloned:
+
+```bash
+git pull
+./install.sh
+```
+
+Then log out and back in. Until the rebuild, controls whose module does not fit
+the new libraries are missing from the widget.
+
+Modules built from version 1.0 do not have that protection: on Plasma 6.8
+they stop plasmashell from starting, which leaves the screen without
+wallpaper and panels. The commands above repair it too. Open a terminal with
+Ctrl+Alt+T, or a text console with Ctrl+Alt+F3, run them there, then restart
+the computer.
+
 ### From the KDE Store
 
 *Get New Widgets* can deliver only the applet half: it unpacks QML into your
